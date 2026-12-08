@@ -300,10 +300,7 @@
       z-index: 0;
     }
     .banner-scrim {
-      position: absolute;
-      inset: 0;
-      background: linear-gradient(95deg, rgba(42, 66, 18, 0.85) 0%, rgba(42, 66, 18, 0.25) 100%);
-      z-index: 1;
+      display: none !important;
     }
     .banner-content {
       position: relative;
@@ -1736,8 +1733,8 @@
       document.getElementById("banner-admin-bar").style.display = state.ownerUnlocked ? "flex" : "none";
 
       track.innerHTML = BANNERS.map((b, i) => `
-        <div class="banner-card" style="background:${b.gradient || "linear-gradient(135deg,#6E9F36,#4E7821)"};" onclick="onBannerClick(${i})">
-          ${b.bgImage ? `<img class="banner-bg-img" src="${esc(b.bgImage)}" alt="" /><div class="banner-scrim"></div>` : ""}
+        <div class="banner-card" style="background:${b.bgImage ? "transparent" : (b.gradient || "linear-gradient(135deg,#6E9F36,#4E7821)")};" onclick="onBannerClick(${i})">
+          ${b.bgImage ? `<img class="banner-bg-img" src="${esc(b.bgImage)}" alt="" />` : ""}
           ${state.ownerUnlocked ? `
             <div class="admin-card-tools" onclick="event.stopPropagation()">
               <button type="button" class="admin-mini-btn" onclick="openBannerEditor(${i})">Edit</button>
@@ -1745,11 +1742,11 @@
             </div>` : ""}
           <div class="banner-content">
             <div class="banner-pill"><span>${esc(lv(b.pill))}</span></div>
-            <div class="banner-title">${esc(lv(b.title))}</div>
-            <div class="banner-sub">${esc(lv(b.sub))}</div>
+            <div class="banner-title" style="${b.bgImage ? "text-shadow:0 2px 8px rgba(0,0,0,0.75);" : ""}">${esc(lv(b.title))}</div>
+            <div class="banner-sub" style="${b.bgImage ? "text-shadow:0 1px 6px rgba(0,0,0,0.75);" : ""}">${esc(lv(b.sub))}</div>
             <span class="banner-cta">${esc(lv(b.cta, "Order Now →"))}</span>
           </div>
-          <div class="banner-visual">${iconSvg(b.icon || "coffee", 36)}</div>
+          ${!b.bgImage ? `<div class="banner-visual">${iconSvg(b.icon || "coffee", 36)}</div>` : ""}
         </div>
       `).join("");
 
@@ -2364,7 +2361,7 @@
       const stEl = document.getElementById(statusId);
       if (stEl) stEl.textContent = "Processing photo...";
       try {
-        const dataUrl = await compressImageFile(file, 900, 0.78);
+        const dataUrl = await compressImageFile(file, 1280, 0.92);
         tempEditorPhoto = dataUrl;
         const imgEl = document.getElementById(previewImgId);
         const wrapEl = document.getElementById(previewWrapId);
