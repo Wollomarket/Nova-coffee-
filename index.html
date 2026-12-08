@@ -1472,20 +1472,20 @@
       try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) {}
     }
 
-    let CONFIG = Object.assign({}, DEFAULT_CONFIG, readLS("nc_config_v5", {}));
-    let BANNERS = readLS("nc_banners_v5", DEFAULT_BANNERS);
-    let CATEGORIES = readLS("nc_cats_v5", DEFAULT_CATEGORIES);
-    let PRODUCTS = readLS("nc_prods_v5", DEFAULT_PRODUCTS);
+    let CONFIG = Object.assign({}, DEFAULT_CONFIG, readLS("nc_config_v6", {}));
+    let BANNERS = readLS("nc_banners_v6", DEFAULT_BANNERS);
+    let CATEGORIES = readLS("nc_cats_v6", DEFAULT_CATEGORIES);
+    let PRODUCTS = readLS("nc_prods_v6", DEFAULT_PRODUCTS);
 
     const state = {
-      lang: readLS("nc_lang_v5", "en"),
-      theme: readLS("nc_theme_v5", "light"),
+      lang: readLS("nc_lang_v6", "en"),
+      theme: readLS("nc_theme_v6", "light"),
       tab: "home",
       cat: "all",
       search: "",
-      cart: readLS("nc_cart_v5", []),
-      wishlist: readLS("nc_wish_v5", []),
-      orders: readLS("nc_orders_v5", []),
+      cart: readLS("nc_cart_v6", []),
+      wishlist: readLS("nc_wish_v6", []),
+      orders: readLS("nc_orders_v6", []),
       ownerUnlocked: false,
       cIdx: 0,
       cTimer: null,
@@ -1571,20 +1571,20 @@
 
     function toggleTheme() {
       state.theme = state.theme === "dark" ? "light" : "dark";
-      writeLS("nc_theme_v5", state.theme);
+      writeLS("nc_theme_v6", state.theme);
       applyBrandTheme();
       if (state.tab === "profile") renderProfile();
     }
 
     function toggleLang() {
       state.lang = state.lang === "en" ? "am" : "en";
-      writeLS("nc_lang_v5", state.lang);
+      writeLS("nc_lang_v6", state.lang);
       renderAll();
     }
 
     function setLang(l) {
       state.lang = l === "am" ? "am" : "en";
-      writeLS("nc_lang_v5", state.lang);
+      writeLS("nc_lang_v6", state.lang);
       renderAll();
     }
 
@@ -1899,7 +1899,7 @@
       const idx = state.wishlist.indexOf(id);
       if (idx === -1) state.wishlist.push(id);
       else state.wishlist.splice(idx, 1);
-      writeLS("nc_wish_v5", state.wishlist);
+      writeLS("nc_wish_v6", state.wishlist);
       updateBadges();
       renderProducts();
       if (state.tab === "profile") renderProfile();
@@ -1927,7 +1927,7 @@
       const ex = state.cart.find(c => c.id === id);
       if (ex) ex.qty += 1;
       else state.cart.push({ id, qty: 1 });
-      writeLS("nc_cart_v5", state.cart);
+      writeLS("nc_cart_v6", state.cart);
       updateBadges();
       showToast(t("added"));
     }
@@ -1937,7 +1937,7 @@
       if (idx === -1) return;
       state.cart[idx].qty += delta;
       if (state.cart[idx].qty <= 0) state.cart.splice(idx, 1);
-      writeLS("nc_cart_v5", state.cart);
+      writeLS("nc_cart_v6", state.cart);
       updateBadges();
       renderCart();
     }
@@ -2133,8 +2133,8 @@
 
       state.orders.unshift(orderObj);
       state.cart = [];
-      writeLS("nc_orders_v5", state.orders);
-      writeLS("nc_cart_v5", state.cart);
+      writeLS("nc_orders_v6", state.orders);
+      writeLS("nc_cart_v6", state.cart);
       updateBadges();
       showToast(t("orderSuccess") + orderId);
       document.getElementById("track-input").value = orderId;
@@ -2317,9 +2317,80 @@
       showToast("Owner Mode Locked");
     }
 
+    // =========================================================================
+    // GALLERY / FILE PHOTO PICKER & COMPRESSOR (LIKE WOLLO MARKET)
+    // =========================================================================
+    let tempEditorPhoto = "";
+
+    function compressImageFile(file, maxSide, quality) {
+      return new Promise((resolve, reject) => {
+        if (!file) { reject(new Error("No file")); return; }
+        const reader = new FileReader();
+        reader.onload = function(ev) {
+          const img = new Image();
+          img.onload = function() {
+            let w = img.naturalWidth || img.width || 800;
+            let h = img.naturalHeight || img.height || 800;
+            const limit = maxSide || 900;
+            if (w > limit || h > limit) {
+              const scale = limit / Math.max(w, h);
+              w = Math.max(1, Math.round(w * scale));
+              h = Math.max(1, Math.round(h * scale));
+            }
+            const canvas = document.createElement("canvas");
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext("2d");
+            ctx.fillStyle = "#FFFFFF";
+            ctx.fillRect(0, 0, w, h);
+            ctx.drawImage(img, 0, 0, w, h);
+            try {
+              resolve(canvas.toDataURL("image/jpeg", quality || 0.78));
+            } catch (e) {
+              resolve(ev.target.result);
+            }
+          };
+          img.onerror = () => resolve(ev.target.result);
+          img.src = ev.target.result;
+        };
+        reader.onerror = () => reject(new Error("Failed to read file"));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function handleEditorPhotoPick(input, previewWrapId, previewImgId, statusId) {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      const stEl = document.getElementById(statusId);
+      if (stEl) stEl.textContent = "Processing photo...";
+      try {
+        const dataUrl = await compressImageFile(file, 900, 0.78);
+        tempEditorPhoto = dataUrl;
+        const imgEl = document.getElementById(previewImgId);
+        const wrapEl = document.getElementById(previewWrapId);
+        if (imgEl) imgEl.src = dataUrl;
+        if (wrapEl) wrapEl.style.display = "flex";
+        if (stEl) stEl.textContent = "✓ Photo ready!";
+      } catch (e) {
+        if (stEl) stEl.textContent = "Could not load photo.";
+        showToast("Photo failed to load");
+      }
+    }
+
+    function clearEditorPhoto(inputId, previewWrapId, statusId) {
+      tempEditorPhoto = "";
+      const inp = document.getElementById(inputId);
+      if (inp) inp.value = "";
+      const wrap = document.getElementById(previewWrapId);
+      if (wrap) wrap.style.display = "none";
+      const stEl = document.getElementById(statusId);
+      if (stEl) stEl.textContent = "";
+    }
+
     function openBannerEditor(idx) {
       const isEdit = idx !== null && BANNERS[idx];
       const b = isEdit ? BANNERS[idx] : { pill:{en:"",am:""}, title:{en:"",am:""}, sub:{en:"",am:""}, cta:{en:"Order Now →",am:"አሁን ይዘዙ →"}, catTarget:"all", icon:"coffee", bgImage:"" };
+      tempEditorPhoto = b.bgImage || "";
       openAppModal(isEdit ? "Edit Banner" : "Add Banner", `
         <div class="form-group"><label class="form-label">Badge (EN)</label><input id="be-pen" class="form-input" value="${esc(b.pill.en)}" /></div>
         <div class="form-group"><label class="form-label">Badge (AM)</label><input id="be-pam" class="form-input" value="${esc(b.pill.am)}" /></div>
@@ -2327,7 +2398,18 @@
         <div class="form-group"><label class="form-label">Title (AM)</label><input id="be-tam" class="form-input" value="${esc(b.title.am)}" /></div>
         <div class="form-group"><label class="form-label">Subtitle (EN)</label><input id="be-sen" class="form-input" value="${esc(b.sub.en)}" /></div>
         <div class="form-group"><label class="form-label">Subtitle (AM)</label><input id="be-sam" class="form-input" value="${esc(b.sub.am)}" /></div>
-        <div class="form-group"><label class="form-label">Banner Image URL (optional)</label><input id="be-img" class="form-input" value="${esc(b.bgImage || "")}" placeholder="https://..." /></div>
+        <div class="form-group">
+          <label class="form-label">Banner Photo (Choose from Gallery / Files)</label>
+          <input id="be-file" type="file" accept="image/*" style="display:none;" onchange="handleEditorPhotoPick(this, 'be-prev-wrap', 'be-prev-img', 'be-status')" />
+          <label for="be-file" style="display:flex;align-items:center;justify-content:center;gap:8px;padding:12px;border-radius:14px;border:1.5px dashed var(--accent);background:var(--bg-muted);font-size:13px;font-weight:800;color:var(--accent-soft-text);cursor:pointer;">
+            <span>🖼️</span><span>Choose Photo from Device</span>
+          </label>
+          <div id="be-status" style="font-size:11.5px;color:var(--accent-soft-text);margin-top:5px;font-weight:700;"></div>
+          <div id="be-prev-wrap" style="display:${tempEditorPhoto ? "flex" : "none"};align-items:center;gap:10px;margin-top:8px;">
+            <img id="be-prev-img" src="${esc(tempEditorPhoto)}" alt="Preview" style="width:96px;height:64px;object-fit:cover;border-radius:10px;border:1px solid var(--border);" />
+            <button type="button" class="copy-pill" style="color:var(--danger);" onclick="clearEditorPhoto('be-file', 'be-prev-wrap', 'be-status')">Remove Photo</button>
+          </div>
+        </div>
         <button type="button" class="btn-accent full" onclick="saveBanner(${isEdit ? idx : -1})">Save Banner</button>
       `);
     }
@@ -2340,18 +2422,18 @@
         cta: { en: "Order Now →", am: "አሁን ይዘዙ →" },
         catTarget: "all",
         icon: "coffee",
-        bgImage: document.getElementById("be-img").value.trim(),
+        bgImage: tempEditorPhoto || "",
         gradient: idx >= 0 ? BANNERS[idx].gradient : "linear-gradient(135deg,#6E9F36,#4E7821)"
       };
       if (idx >= 0) BANNERS[idx] = obj; else BANNERS.push(obj);
-      writeLS("nc_banners_v5", BANNERS);
+      writeLS("nc_banners_v6", BANNERS);
       renderCarousel();
       closeAppModal();
       showToast("Banner saved!");
     }
     function deleteBanner(idx) {
       BANNERS.splice(idx, 1);
-      writeLS("nc_banners_v5", BANNERS);
+      writeLS("nc_banners_v6", BANNERS);
       renderCarousel();
       showToast("Banner deleted");
     }
@@ -2377,14 +2459,14 @@
       if (!en) { showToast("Enter category name"); return; }
       const obj = { id: idx >= 0 ? CATEGORIES[idx].id : en.toLowerCase().replace(/[^a-z0-9]+/g, "-") + "-" + Date.now().toString().slice(-3), icon, name: { en, am } };
       if (idx >= 0) CATEGORIES[idx] = obj; else CATEGORIES.push(obj);
-      writeLS("nc_cats_v5", CATEGORIES);
+      writeLS("nc_cats_v6", CATEGORIES);
       renderCategories();
       closeAppModal();
       showToast("Category saved!");
     }
     function deleteCat(idx) {
       CATEGORIES.splice(idx, 1);
-      writeLS("nc_cats_v5", CATEGORIES);
+      writeLS("nc_cats_v6", CATEGORIES);
       state.cat = "all";
       renderCategories();
       renderProducts();
@@ -2393,6 +2475,7 @@
 
     function openProductEditor(id) {
       const p = id ? PRODUCTS.find(x => x.id === id) : null;
+      tempEditorPhoto = (p && p.image) ? p.image : "";
       const catOpts = CATEGORIES.map(c => `<option value="${esc(c.id)}" ${p && p.category===c.id ? "selected" : ""}>${esc(c.name.en)}</option>`).join("");
       openAppModal(p ? "Edit Product" : "Add Product", `
         <div class="form-group"><label class="form-label">Name (EN)</label><input id="pe-en" class="form-input" value="${esc(p ? p.name.en : "")}" /></div>
@@ -2405,7 +2488,18 @@
         <div class="form-group"><label class="form-label">Badge (optional)</label><input id="pe-badge" class="form-input" value="${esc(p ? p.badge : "")}" placeholder="Hot / New" /></div>
         <div class="form-group"><label class="form-label">Description (EN)</label><textarea id="pe-den" rows="2" class="form-input">${esc(p ? p.desc.en : "")}</textarea></div>
         <div class="form-group"><label class="form-label">Description (AM)</label><textarea id="pe-dam" rows="2" class="form-input">${esc(p ? p.desc.am : "")}</textarea></div>
-        <div class="form-group"><label class="form-label">Photo URL (optional)</label><input id="pe-img" class="form-input" value="${esc(p ? p.image : "")}" placeholder="https://..." /></div>
+        <div class="form-group">
+          <label class="form-label">Product Photo (Choose from Gallery / Files)</label>
+          <input id="pe-file" type="file" accept="image/*" style="display:none;" onchange="handleEditorPhotoPick(this, 'pe-prev-wrap', 'pe-prev-img', 'pe-status')" />
+          <label for="pe-file" style="display:flex;align-items:center;justify-content:center;gap:8px;padding:12px;border-radius:14px;border:1.5px dashed var(--accent);background:var(--bg-muted);font-size:13px;font-weight:800;color:var(--accent-soft-text);cursor:pointer;">
+            <span>📷</span><span>Choose Photo from Device</span>
+          </label>
+          <div id="pe-status" style="font-size:11.5px;color:var(--accent-soft-text);margin-top:5px;font-weight:700;"></div>
+          <div id="pe-prev-wrap" style="display:${tempEditorPhoto ? "flex" : "none"};align-items:center;gap:10px;margin-top:8px;">
+            <img id="pe-prev-img" src="${esc(tempEditorPhoto)}" alt="Preview" style="width:76px;height:76px;object-fit:cover;border-radius:10px;border:1px solid var(--border);" />
+            <button type="button" class="copy-pill" style="color:var(--danger);" onclick="clearEditorPhoto('pe-file', 'pe-prev-wrap', 'pe-status')">Remove Photo</button>
+          </div>
+        </div>
         <button type="button" class="btn-accent full" onclick="saveProduct(${p ? p.id : 0})">Save Product</button>
       `);
     }
@@ -2420,21 +2514,21 @@
         price: Number(document.getElementById("pe-price").value) || 0,
         prepTime: document.getElementById("pe-prep").value.trim(),
         icon: "coffee",
-        image: document.getElementById("pe-img").value.trim(),
+        image: tempEditorPhoto || "",
         gradient: "linear-gradient(135deg,#7CB342,#557E26)",
         name: { en, am },
         desc: { en: document.getElementById("pe-den").value.trim(), am: document.getElementById("pe-dam").value.trim() || document.getElementById("pe-den").value.trim() }
       };
       if (id) PRODUCTS = PRODUCTS.map(x => x.id === id ? obj : x);
       else PRODUCTS.unshift(obj);
-      writeLS("nc_prods_v5", PRODUCTS);
+      writeLS("nc_prods_v6", PRODUCTS);
       renderProducts();
       closeAppModal();
       showToast("Product saved!");
     }
     function deleteProduct(id) {
       PRODUCTS = PRODUCTS.filter(x => x.id !== id);
-      writeLS("nc_prods_v5", PRODUCTS);
+      writeLS("nc_prods_v6", PRODUCTS);
       renderProducts();
       showToast("Product deleted");
     }
@@ -2495,7 +2589,7 @@
     }
     function setOwnerOrderStatus(idx, st) {
       state.orders[idx].status = st;
-      writeLS("nc_orders_v5", state.orders);
+      writeLS("nc_orders_v6", state.orders);
       updateBadges();
       openOwnerOrdersModal();
       showToast("Order marked: " + st);
@@ -2563,7 +2657,7 @@
       CONFIG.cbeAccount = document.getElementById("ea-cbe").value.trim();
       CONFIG.ownerPin = document.getElementById("ea-pin").value.trim() || "1234";
 
-      writeLS("nc_config_v5", CONFIG);
+      writeLS("nc_config_v6", CONFIG);
       applyBrandTheme();
       renderAll();
       closeAppModal();
@@ -2581,10 +2675,10 @@
       if (!raw) return;
       try {
         const parsed = JSON.parse(raw);
-        if (parsed.config) { CONFIG = Object.assign({}, DEFAULT_CONFIG, parsed.config); writeLS("nc_config_v5", CONFIG); }
-        if (Array.isArray(parsed.banners)) { BANNERS = parsed.banners; writeLS("nc_banners_v5", BANNERS); }
-        if (Array.isArray(parsed.categories)) { CATEGORIES = parsed.categories; writeLS("nc_cats_v5", CATEGORIES); }
-        if (Array.isArray(parsed.products)) { PRODUCTS = parsed.products; writeLS("nc_prods_v5", PRODUCTS); }
+        if (parsed.config) { CONFIG = Object.assign({}, DEFAULT_CONFIG, parsed.config); writeLS("nc_config_v6", CONFIG); }
+        if (Array.isArray(parsed.banners)) { BANNERS = parsed.banners; writeLS("nc_banners_v6", BANNERS); }
+        if (Array.isArray(parsed.categories)) { CATEGORIES = parsed.categories; writeLS("nc_cats_v6", CATEGORIES); }
+        if (Array.isArray(parsed.products)) { PRODUCTS = parsed.products; writeLS("nc_prods_v6", PRODUCTS); }
         applyBrandTheme();
         renderAll();
         closeAppModal();
